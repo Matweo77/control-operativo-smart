@@ -1,28 +1,32 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { CameraOff, ScanBarcode, X } from "lucide-react";
+import { CameraOff, CheckCircle2, ScanBarcode, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+
+const DUPLICATE_COOLDOWN_MS = 1500;
 
 export function BarcodeScannerModal({ open, onOpenChange, onDetected }) {
   const [errorMsg, setErrorMsg] = useState("");
   const [starting, setStarting] = useState(false);
+  const [lastScanned, setLastScanned] = useState("");
   const scannerRef = useRef(null);
-  const lockedRef = useRef(false);
+  const lastCodeRef = useRef("");
+  const lastScanAtRef = useRef(0);
+  const onDetectedRef = useRef(onDetected);
   const regionId = "smartpos-qr-reader";
+
+  useEffect(() => {
+    onDetectedRef.current = onDetected;
+  }, [onDetected]);
 
   useEffect(() => {
     if (!open) return;
 
     let cancelled = false;
-    lockedRef.current = false;
+    lastCodeRef.current = "";
+    lastScanAtRef.current = 0;
+    setLastScanned("");
     setErrorMsg("");
     setStarting(true);
 
@@ -35,22 +39,31 @@ export function BarcodeScannerModal({ open, onOpenChange, onDetected }) {
           { facingMode: "environment" },
           {
             fps: 10,
-            qrbox: { width: 260, height: 150 },
+            qrbox: { width: 240, height: 140 },
             aspectRatio: 1.5,
           },
           (decodedText) => {
-            if (cancelled || lockedRef.current) return;
+            if (cancelled) return;
             const cleanCode = String(decodedText || "").trim();
             if (!cleanCode) return;
 
-            lockedRef.current = true;
+            const now = Date.now();
+            const isSameRecentScan =
+              lastCodeRef.current === cleanCode &&
+              now - lastScanAtRef.current < DUPLICATE_COOLDOWN_MS;
+
+            if (isSameRecentScan) return;
+
+            lastCodeRef.current = cleanCode;
+            lastScanAtRef.current = now;
+            setLastScanned(cleanCode);
+
             if (typeof navigator !== "undefined" && navigator.vibrate) {
               navigator.vibrate(80);
             }
-            if (typeof onDetected === "function") {
-              onDetected(cleanCode);
+            if (typeof onDetectedRef.current === "function") {
+              onDetectedRef.current(cleanCode);
             }
-            onOpenChange(false);
           },
           () => {
             // Lectura en curso: se ignora cada frame sin código detectado
@@ -84,53 +97,73 @@ export function BarcodeScannerModal({ open, onOpenChange, onDetected }) {
           .catch(() => {});
       }
     };
-  }, [open, onDetected, onOpenChange]);
+  }, [open]);
+
+  if (!open) return null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <ScanBarcode className="size-5" />
+    <aside
+      aria-label="Escáner de código de barras"
+      className="fixed bottom-4 right-4 z-40 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-3 rounded-xl border border-border bg-background p-4 shadow-2xl"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <ScanBarcode className="size-4" />
             Escanear código de barras
-          </DialogTitle>
-          <DialogDescription>
-            Apunta la cámara trasera al código impreso del producto. Al detectarlo
-            se agregará al ticket.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-3">
-          {errorMsg ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center text-xs text-destructive">
-              <CameraOff className="size-6" />
-              <p>{errorMsg}</p>
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-lg border border-border bg-black">
-              <div id={regionId} className="min-h-[240px] w-full" />
-            </div>
-          )}
-
-          {starting && !errorMsg && (
-            <p className="text-center text-xs text-muted-foreground">
-              Iniciando cámara...
-            </p>
-          )}
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            El ticket y el catálogo quedan visibles mientras escaneas.
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => onOpenChange(false)}
+          aria-label="Cerrar cámara"
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <X className="size-4" />
+        </button>
+      </div>
 
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            className="gap-1.5"
-          >
-            <X className="size-4" />
-            Cerrar cámara
-          </Button>
+      {errorMsg ? (
+        <div className="flex flex-col items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-center text-xs text-destructive">
+          <CameraOff className="size-5" />
+          <p>{errorMsg}</p>
         </div>
-      </DialogContent>
-    </Dialog>
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-black">
+          <div id={regionId} className="min-h-[200px] w-full" />
+        </div>
+      )}
+
+      {starting && !errorMsg && (
+        <p className="text-center text-xs text-muted-foreground">
+          Iniciando cámara...
+        </p>
+      )}
+
+      {lastScanned && !errorMsg && (
+        <div className="flex items-center gap-1.5 rounded-md border border-emerald-600/30 bg-emerald-600/10 px-2.5 py-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span className="truncate">
+            Último: <strong className="font-mono">{lastScanned}</strong>
+          </span>
+        </div>
+      )}
+
+      <div className="flex justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onOpenChange(false)}
+          className="gap-1.5"
+        >
+          <X className="size-3.5" />
+          Cerrar cámara
+        </Button>
+      </div>
+    </aside>
   );
 }

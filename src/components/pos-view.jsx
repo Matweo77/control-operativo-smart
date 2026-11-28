@@ -11,6 +11,7 @@ import {
   Minus,
   Plus,
   Printer,
+  QrCode,
   Search,
   Sparkles,
   Trash2,
@@ -18,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { BarcodeScannerModal } from "@/components/barcode-scanner-modal";
+import { RemoteScannerModal } from "@/components/remote-scanner-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -534,6 +536,7 @@ export function PosView() {
   const [stockNotice, setStockNotice] = useState("");
   const [scanNotice, setScanNotice] = useState(null);
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [remoteScannerOpen, setRemoteScannerOpen] = useState(false);
 
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
@@ -631,24 +634,22 @@ export function PosView() {
     loadPosData({ showSpinner: true });
   }, [loadPosData]);
 
-  // Al cambiar búsqueda, categoría o filtro especial de 20, regresa a página 1
   useEffect(() => {
     setPage(1);
   }, [category, query, show20Special]);
 
   const filteredProducts = useMemo(
-  () =>
-    products.filter(
-      (product) =>
-        (!category || product.category === category) &&
-        `${product.sku} ${product.barcode} ${product.name}`
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
-    ),
-  [products, category, query],
-);
+    () =>
+      products.filter(
+        (product) =>
+          (!category || product.category === category) &&
+          `${product.sku} ${product.barcode} ${product.name}`
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+      ),
+    [products, category, query],
+  );
 
-  // Si el filtro especial de 20 está activo, limita el lote a 20 productos
   const effectiveProducts = useMemo(
     () =>
       show20Special
@@ -738,40 +739,41 @@ export function PosView() {
     [showStockWarning],
   );
 
-const handleBarcodeDetected = useCallback(
-  (rawCode) => {
-    const normalizedCode = String(rawCode || "").trim().toLowerCase();
-    if (!normalizedCode) return;
+  const handleBarcodeDetected = useCallback(
+    (rawCode) => {
+      const normalizedCode = String(rawCode || "").trim().toLowerCase();
+      if (!normalizedCode) return;
 
-    const matchedProduct = products.find((p) => {
-      const skuMatch = String(p.sku || "").trim().toLowerCase() === normalizedCode;
-      const barcodeMatch =
-        String(p.barcode || "").trim().toLowerCase() === normalizedCode;
-      return barcodeMatch || skuMatch;
-    });
+      const matchedProduct = products.find((p) => {
+        const skuMatch =
+          String(p.sku || "").trim().toLowerCase() === normalizedCode;
+        const barcodeMatch =
+          String(p.barcode || "").trim().toLowerCase() === normalizedCode;
+        return barcodeMatch || skuMatch;
+      });
 
-    if (!matchedProduct) {
-      const cleanRaw = String(rawCode || "").trim();
-      setQuery(cleanRaw);
-      showScanFeedback(
-        "error",
-        `No hay producto con código/SKU "${cleanRaw}" en el catálogo.`,
-      );
-      return;
-    }
+      if (!matchedProduct) {
+        const cleanRaw = String(rawCode || "").trim();
+        setQuery(cleanRaw);
+        showScanFeedback(
+          "error",
+          `No hay producto con código/SKU "${cleanRaw}" en el catálogo.`,
+        );
+        return;
+      }
 
-    const added = addToCart(matchedProduct);
-    setQuery("");
-    if (added) {
-      const codeLabel = matchedProduct.barcode || matchedProduct.sku;
-      showScanFeedback(
-        "success",
-        `Escaneado y agregado al ticket: ${matchedProduct.name} (${codeLabel}).`,
-      );
-    }
-  },
-  [products, addToCart, showScanFeedback],
-);
+      const added = addToCart(matchedProduct);
+      setQuery("");
+      if (added) {
+        const codeLabel = matchedProduct.barcode || matchedProduct.sku;
+        showScanFeedback(
+          "success",
+          `Escaneado y agregado al ticket: ${matchedProduct.name} (${codeLabel}).`,
+        );
+      }
+    },
+    [products, addToCart, showScanFeedback],
+  );
 
   const updateQuantity = (id, delta) => {
     setCart((items) =>
@@ -964,7 +966,6 @@ const handleBarcodeDetected = useCallback(
         (p) => soldIds.has(p.id) && Number(p.stock) <= 0,
       );
 
-      // Respaldo por si el endpoint aún no reflejó la resta: detecta los que tenían stock === quantity
       const fallbackDepleted =
         newlyDepleted.length > 0
           ? newlyDepleted
@@ -992,387 +993,412 @@ const handleBarcodeDetected = useCallback(
   };
 
   return (
-    <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
-      <section className="min-w-0 xl:w-[65%]" aria-label="Catálogo de productos">
-        <div className="mb-5 flex flex-col gap-4">
-          <div className="relative">
-            <Barcode
-              className="absolute left-3 top-3 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              ref={inputRef}
-              autoFocus
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && query.trim()) {
-                  event.preventDefault();
-                  handleBarcodeDetected(query);
-                }
-              }}
-              placeholder="Escanea un código o busca por SKU..."
-              aria-label="Buscar por código de barras o SKU"
-              className="h-11 pl-10 pr-11 font-mono text-sm"
-            />
-            <button
-              type="button"
-              onClick={() => setScannerOpen(true)}
-              aria-label="Abrir cámara para escanear código de barras"
-              title="Escanear con cámara"
-              className="absolute right-2.5 top-2 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <Camera className="size-5" />
-            </button>
-          </div>
+    <>
+      <div className="flex flex-col gap-6 xl:flex-row xl:items-start">
+        <section
+          className="min-w-0 xl:w-[65%]"
+          aria-label="Catálogo de productos"
+        >
+          <div className="mb-5 flex flex-col gap-4">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Barcode
+                  className="absolute left-3 top-2.5 size-6 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <Input
+                  ref={inputRef}
+                  autoFocus
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && query.trim()) {
+                      event.preventDefault();
+                      handleBarcodeDetected(query);
+                    }
+                  }}
+                  placeholder="Escanea un código o busca por SKU..."
+                  aria-label="Buscar por código de barras o SKU"
+                  className="h-11 pl-10 pr-11 pt-1.5 font-mono text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  aria-label="Abrir cámara para escanear código de barras"
+                  title="Escanear con cámara"
+                  className="absolute right-2.5 top-2 rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <Camera className="size-5" />
+                </button>
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="flex flex-wrap gap-2"
-              role="tablist"
-              aria-label="Filtrar categorías"
-            >
-              <button
+              <Button
                 type="button"
-                aria-pressed={show20Special}
-                onClick={handleToggleSpecial20}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-                  show20Special
-                    ? "border-emerald-600 bg-emerald-600 text-white"
-                    : "border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                }`}
+                variant="outline"
+                size="icon"
+                onClick={() => setRemoteScannerOpen(true)}
+                title="Vincular celular por QR (PWA)"
+                aria-label="Vincular celular por QR"
+                className="h-11 w-11 shrink-0"
               >
-                <Sparkles className="size-3.5" />
-                <span>20 productos</span>
-              </button>
-
-              {categories.map((item) => {
-                const isActive = category === item;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => handleToggleCategory(item)}
-                    className={`rounded-md border px-3 py-2 text-sm transition-colors ${
-                      isActive
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                    }`}
-                  >
-                    {item}
-                  </button>
-                );
-              })}
+                <QrCode className="size-5" />
+              </Button>
             </div>
-            {loadingCatalog && (
-              <span className="text-xs text-muted-foreground">
-                Cargando catálogo...
-              </span>
-            )}
-          </div>
 
-          {scanNotice && (
-            <div
-              role="status"
-              className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
-                scanNotice.type === "error"
-                  ? "border-destructive/40 bg-destructive/10 text-destructive"
-                  : "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
-              }`}
-            >
-              {scanNotice.type === "error" ? (
-                <AlertCircle className="size-4 shrink-0" />
-              ) : (
-                <Check className="size-4 shrink-0" />
-              )}
-              <span>{scanNotice.text}</span>
-            </div>
-          )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="flex flex-wrap gap-2"
+                role="tablist"
+                aria-label="Filtrar categorías"
+              >
+                <button
+                  type="button"
+                  aria-pressed={show20Special}
+                  onClick={handleToggleSpecial20}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+                    show20Special
+                      ? "border-emerald-600 bg-emerald-600 text-white"
+                      : "border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  }`}
+                >
+                  <Sparkles className="size-3.5" />
+                  <span>20 productos</span>
+                </button>
 
-          {catalogError && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{catalogError}</span>
-            </div>
-          )}
-
-          {stockNotice && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-            >
-              <AlertCircle className="size-4 shrink-0" />
-              <span>{stockNotice}</span>
-            </div>
-          )}
-        </div>
-
-        {loadingCatalog ? (
-          <Card className="border-dashed">
-            <CardContent className="p-10 text-center text-sm text-muted-foreground">
-              Cargando productos del catálogo...
-            </CardContent>
-          </Card>
-        ) : paginatedProducts.length === 0 ? (
-          <Card className="border-dashed">
-            <CardContent className="p-10 text-center text-sm text-muted-foreground">
-              No hay productos que coincidan con el filtro actual.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {paginatedProducts.map((product) => {
-                const outOfStock = product.stock <= 0;
-                const lowStock = product.stock > 0 && product.stock <= 5;
-                const inCartQty =
-                  cart.find((item) => item.id === product.id)?.quantity || 0;
-                const reachedMax = inCartQty >= product.stock;
-
-                return (
-                  <button
-                    type="button"
-                    key={product.id}
-                    disabled={outOfStock}
-                    onClick={() => addToCart(product)}
-                    className={`text-left ${
-                      outOfStock ? "cursor-not-allowed opacity-60" : ""
-                    }`}
-                  >
-                    <Card
-                      className={`h-full overflow-hidden transition-colors ${
-                        outOfStock ? "border-border" : "hover:border-foreground"
+                {categories.map((item) => {
+                  const isActive = category === item;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => handleToggleCategory(item)}
+                      className={`rounded-md border px-3 py-2 text-sm transition-colors ${
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                       }`}
                     >
-                      <ProductThumbnail product={product} />
-                      <CardContent className="flex flex-col gap-3 p-4">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] text-muted-foreground">
-                            {product.sku}
-                          </span>
-                          <Badge
-                            variant={
-                              outOfStock || lowStock
-                                ? "destructive"
-                                : "secondary"
-                            }
-                          >
-                            {outOfStock ? "Agotado" : `${product.stock} stock`}
-                          </Badge>
-                        </div>
-                        <p className="min-h-10 text-sm font-medium">
-                          {product.name}
-                        </p>
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-lg font-semibold">
-                            {money.format(product.price)}
-                          </p>
-                          {reachedMax && !outOfStock && (
-                            <span className="text-[11px] text-muted-foreground">
-                              Máx. en ticket
-                            </span>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </button>
-                );
-              })}
+                      {item}
+                    </button>
+                  );
+                })}
+              </div>
+              {loadingCatalog && (
+                <span className="text-xs text-muted-foreground">
+                  Cargando catálogo...
+                </span>
+              )}
             </div>
 
-            {totalPages > 1 && (
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronLeft className="mr-1 size-4" />
-                  Anterior
-                </Button>
-                <span className="px-2 text-xs text-muted-foreground">
-                  Página {safePage} de {totalPages}
-                </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Siguiente
-                  <ChevronRight className="ml-1 size-4" />
-                </Button>
+            {scanNotice && (
+              <div
+                role="status"
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs ${
+                  scanNotice.type === "error"
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-emerald-600/40 bg-emerald-600/10 text-emerald-700 dark:text-emerald-400"
+                }`}
+              >
+                {scanNotice.type === "error" ? (
+                  <AlertCircle className="size-4 shrink-0" />
+                ) : (
+                  <Check className="size-4 shrink-0" />
+                )}
+                <span>{scanNotice.text}</span>
+              </div>
+            )}
+
+            {catalogError && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{catalogError}</span>
+              </div>
+            )}
+
+            {stockNotice && (
+              <div
+                role="alert"
+                className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{stockNotice}</span>
               </div>
             )}
           </div>
-        )}
-      </section>
 
-      <Card className="flex min-h-[620px] min-w-0 flex-col xl:w-[35%]">
-        <CardHeader className="border-b border-border">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <CardTitle>Ticket de venta</CardTitle>
-              <CardDescription>
-                {cart.length} productos seleccionados
-              </CardDescription>
-            </div>
-            <Badge variant="outline">Nueva venta</Badge>
-          </div>
+          {loadingCatalog ? (
+            <Card className="border-dashed">
+              <CardContent className="p-10 text-center text-sm text-muted-foreground">
+                Cargando productos del catálogo...
+              </CardContent>
+            </Card>
+          ) : paginatedProducts.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="p-10 text-center text-sm text-muted-foreground">
+                No hay productos que coincidan con el filtro actual.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {paginatedProducts.map((product) => {
+                  const outOfStock = product.stock <= 0;
+                  const lowStock = product.stock > 0 && product.stock <= 5;
+                  const inCartQty =
+                    cart.find((item) => item.id === product.id)?.quantity || 0;
+                  const reachedMax = inCartQty >= product.stock;
 
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label
-                htmlFor="pos-customer"
-                className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
-              >
-                <UserCheck className="size-3.5" />
-                Cliente (opcional)
-              </label>
-              <CustomerSearchSelect
-                customers={customers}
-                selectedCustomerId={selectedCustomerId}
-                onSelectCustomer={setSelectedCustomerId}
-              />
-            </div>
-
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <label
-                htmlFor="pos-cashier"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                Cajero / Responsable
-              </label>
-              <Select value={cashier} onValueChange={setCashier}>
-                <SelectTrigger id="pos-cashier" className="h-9">
-                  <SelectValue placeholder="Responsable" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CASHIER_OPTIONS.map((name) => (
-                    <SelectItem key={name} value={name}>
-                      {name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="flex flex-1 flex-col gap-4 p-5">
-          <div className="flex flex-1 flex-col gap-3">
-            {cart.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
-                <Search />
-                <p className="text-sm">Selecciona productos del catálogo</p>
-                <p className="text-xs">
-                  Aparecerán aquí para procesar la venta.
-                </p>
-              </div>
-            ) : (
-              cart.map((item) => {
-                const maxReached = item.quantity >= item.stock;
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3 border-b border-border pb-3"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {item.name}
-                      </p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {money.format(item.price)} c/u · Disp: {item.stock}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 rounded-md border border-border">
-                      <button
-                        type="button"
-                        onClick={() => updateQuantity(item.id, -1)}
-                        aria-label={`Reducir ${item.name}`}
-                        className="p-1.5 text-muted-foreground hover:text-foreground"
-                      >
-                        <Minus />
-                      </button>
-                      <span className="w-6 text-center text-sm">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={maxReached}
-                        onClick={() => updateQuantity(item.id, 1)}
-                        aria-label={`Aumentar ${item.name}`}
-                        className="p-1.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Plus />
-                      </button>
-                    </div>
-                    <p className="w-24 text-right text-sm font-semibold">
-                      {money.format(item.price * item.quantity)}
-                    </p>
+                  return (
                     <button
                       type="button"
-                      onClick={() => removeItem(item.id)}
-                      aria-label={`Eliminar ${item.name}`}
-                      className="text-muted-foreground hover:text-foreground"
+                      key={product.id}
+                      disabled={outOfStock}
+                      onClick={() => addToCart(product)}
+                      className={`text-left ${
+                        outOfStock ? "cursor-not-allowed opacity-60" : ""
+                      }`}
                     >
-                      <Trash2 />
+                      <Card
+                        className={`h-full overflow-hidden transition-colors ${
+                          outOfStock ? "border-border" : "hover:border-foreground"
+                        }`}
+                      >
+                        <ProductThumbnail product={product} />
+                        <CardContent className="flex flex-col gap-3 p-4">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              {product.sku}
+                            </span>
+                            <Badge
+                              variant={
+                                outOfStock || lowStock
+                                  ? "destructive"
+                                  : "secondary"
+                              }
+                            >
+                              {outOfStock ? "Agotado" : `${product.stock} stock`}
+                            </Badge>
+                          </div>
+                          <p className="min-h-10 text-sm font-medium">
+                            {product.name}
+                          </p>
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-lg font-semibold">
+                              {money.format(product.price)}
+                            </p>
+                            {reachedMax && !outOfStock && (
+                              <span className="text-[11px] text-muted-foreground">
+                                Máx. en ticket
+                              </span>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
                     </button>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 border-t border-border pt-4 text-sm">
-            {selectedCustomer && (
-              <div className="flex justify-between text-xs text-muted-foreground">
-                <span>Cliente asignado</span>
-                <span className="font-medium text-foreground">
-                  {selectedCustomer.name}
-                </span>
+                  );
+                })}
               </div>
-            )}
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Responsable</span>
-              <span className="font-medium text-foreground">{cashier}</span>
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={safePage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="mr-1 size-4" />
+                    Anterior
+                  </Button>
+                  <span className="px-2 text-xs text-muted-foreground">
+                    Página {safePage} de {totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={safePage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Siguiente
+                    <ChevronRight className="ml-1 size-4" />
+                  </Button>
+                </div>
+              )}
             </div>
-            <div className="flex justify-between text-muted-foreground">
-              <span>Subtotal</span>
-              <span>{money.format(subtotal)}</span>
+          )}
+        </section>
+
+        <Card className="flex min-h-[620px] min-w-0 flex-col xl:w-[35%]">
+          <CardHeader className="border-b border-border">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <CardTitle>Ticket de venta</CardTitle>
+                <CardDescription>
+                  {cart.length} productos seleccionados
+                </CardDescription>
+              </div>
+              <Badge variant="outline">Nueva venta</Badge>
             </div>
-            <div className="flex justify-between text-muted-foreground">
-              <span>IVA (16%)</span>
-              <span>{money.format(tax)}</span>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label
+                  htmlFor="pos-customer"
+                  className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+                >
+                  <UserCheck className="size-3.5" />
+                  Cliente (opcional)
+                </label>
+                <CustomerSearchSelect
+                  customers={customers}
+                  selectedCustomerId={selectedCustomerId}
+                  onSelectCustomer={setSelectedCustomerId}
+                />
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label
+                  htmlFor="pos-cashier"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  Cajero / Responsable
+                </label>
+                <Select value={cashier} onValueChange={setCashier}>
+                  <SelectTrigger id="pos-cashier" className="h-9">
+                    <SelectValue placeholder="Responsable" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CASHIER_OPTIONS.map((name) => (
+                      <SelectItem key={name} value={name}>
+                        {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex items-center justify-between pt-2 text-xl font-bold">
-              <span>Total</span>
-              <span>{money.format(total)}</span>
+          </CardHeader>
+
+          <CardContent className="flex flex-1 flex-col gap-4 p-5">
+            <div className="flex flex-1 flex-col gap-3">
+              {cart.length === 0 ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-16 text-center text-muted-foreground">
+                  <Search />
+                  <p className="text-sm">Selecciona productos del catálogo</p>
+                  <p className="text-xs">
+                    Aparecerán aquí para procesar la venta.
+                  </p>
+                </div>
+              ) : (
+                cart.map((item) => {
+                  const maxReached = item.quantity >= item.stock;
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3 border-b border-border pb-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {item.name}
+                        </p>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {money.format(item.price)} c/u · Disp: {item.stock}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 rounded-md border border-border">
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.id, -1)}
+                          aria-label={`Reducir ${item.name}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          <Minus />
+                        </button>
+                        <span className="w-6 text-center text-sm">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={maxReached}
+                          onClick={() => updateQuantity(item.id, 1)}
+                          aria-label={`Aumentar ${item.name}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Plus />
+                        </button>
+                      </div>
+                      <p className="w-24 text-right text-sm font-semibold">
+                        {money.format(item.price * item.quantity)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item.id)}
+                        aria-label={`Eliminar ${item.name}`}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        <Trash2 />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
-            <Button
-              size="lg"
-              disabled={!cart.length}
-              onClick={openPaymentModal}
-              className="mt-2 w-full"
-            >
-              Procesar Pago
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+
+            <div className="flex flex-col gap-3 border-t border-border pt-4 text-sm">
+              {selectedCustomer && (
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Cliente asignado</span>
+                  <span className="font-medium text-foreground">
+                    {selectedCustomer.name}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Responsable</span>
+                <span className="font-medium text-foreground">{cashier}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span>{money.format(subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>IVA (16%)</span>
+                <span>{money.format(tax)}</span>
+              </div>
+              <div className="flex items-center justify-between pt-2 text-xl font-bold">
+                <span>Total</span>
+                <span>{money.format(total)}</span>
+              </div>
+              <Button
+                size="lg"
+                disabled={!cart.length}
+                onClick={openPaymentModal}
+                className="mt-2 w-full"
+              >
+                Procesar Pago
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       <BarcodeScannerModal
         open={scannerOpen}
         onOpenChange={setScannerOpen}
         onDetected={handleBarcodeDetected}
+      />
+
+      <RemoteScannerModal
+        open={remoteScannerOpen}
+        onOpenChange={setRemoteScannerOpen}
+        onCodeReceived={handleBarcodeDetected}
       />
 
       <Dialog
@@ -1528,6 +1554,6 @@ const handleBarcodeDetected = useCallback(
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
