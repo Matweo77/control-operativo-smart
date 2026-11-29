@@ -27,6 +27,8 @@ export function RemoteScannerView({ onExit }) {
   const [feedback, setFeedback] = useState("");
   const emitterRef = useRef(null);
 
+const [unlinkedByPos, setUnlinkedByPos] = useState(false);
+
   useEffect(() => {
     const clean = sessionId.trim().toUpperCase();
     if (!clean) {
@@ -34,12 +36,28 @@ export function RemoteScannerView({ onExit }) {
       return;
     }
 
+    setUnlinkedByPos(false);
     localStorage.setItem("smartpos_scanner_session", clean);
     setChannelStatus("CONNECTING");
 
-    const emitter = createScannerEmitter(clean, (status) => {
-      setChannelStatus(status);
-    });
+    const emitter = createScannerEmitter(
+      clean,
+      (status) => {
+        setChannelStatus(status);
+      },
+      () => {
+        emitter.disconnect();
+        emitterRef.current = null;
+        localStorage.removeItem("smartpos_scanner_session");
+        setSessionId("");
+        setChannelStatus("DISCONNECTED");
+        setUnlinkedByPos(true);
+        setScannerOpen(false);
+        setFeedback(
+          "La caja desvinculó esta sesión. Escanea un nuevo QR para volver a enlazar.",
+        );
+      },
+    );
     emitterRef.current = emitter;
 
     return () => {
@@ -50,8 +68,12 @@ export function RemoteScannerView({ onExit }) {
 
   const handlePhoneScan = useCallback(
     async (code) => {
-      if (!sessionId.trim()) {
-        setFeedback("Ingresa o escanea primero el código de sesión de la caja.");
+      if (channelStatus !== "SUBSCRIBED" || !sessionId.trim()) {
+        setFeedback(
+          unlinkedByPos
+            ? "Sesión desvinculada desde la caja. Escanea un nuevo QR para enlazar."
+            : "Ingresa o escanea primero el código de sesión de la caja.",
+        );
         return;
       }
       if (!emitterRef.current) return;
@@ -65,7 +87,7 @@ export function RemoteScannerView({ onExit }) {
         setFeedback("No se pudo enviar. Verifica internet y el código de sesión.");
       }
     },
-    [sessionId],
+    [channelStatus, sessionId, unlinkedByPos],
   );
 
   return (

@@ -51,6 +51,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   generateSessionId,
   isRealtimeConfigured,
+  notifyScannerSessionUnlinked,
   subscribeToScannerSession,
 } from "@/lib/scanner-bridge";
 
@@ -789,7 +790,7 @@ export function PosView() {
 
   useEffect(() => {
     const cleanSession = String(remoteSessionId || "").trim().toUpperCase();
-    
+
     if (!cleanSession || !isRealtimeConfigured) {
       setRemoteChannelStatus("DISCONNECTED");
       return;
@@ -814,19 +815,51 @@ export function PosView() {
     return unsubscribe;
   }, [remoteSessionId, handleBarcodeDetected]);
 
-  const handleRegenerateRemoteSession = useCallback(() => {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleBeforeUnload = () => {
+      const activeSessionToClose = String(remoteSessionId || "")
+        .trim()
+        .toUpperCase();
+      if (!activeSessionToClose) return;
+      sessionStorage.removeItem("smartpos_active_remote_session");
+      void notifyScannerSessionUnlinked(activeSessionToClose);
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [remoteSessionId]);
+
+  const handleRegenerateRemoteSession = useCallback(async () => {
+    const previousSession = String(remoteSessionId || "")
+      .trim()
+      .toUpperCase();
+    if (previousSession) {
+      await notifyScannerSessionUnlinked(previousSession);
+    }
     setLastRemoteScan(null);
     setRemoteSessionId(generateSessionId());
-  }, []);
+  }, [remoteSessionId]);
 
-  const handleDisconnectRemoteSession = useCallback(() => {
+  const handleDisconnectRemoteSession = useCallback(async () => {
+    const activeSessionToClose = String(remoteSessionId || "")
+      .trim()
+      .toUpperCase();
+
     if (typeof window !== "undefined") {
       sessionStorage.removeItem("smartpos_active_remote_session");
     }
     setLastRemoteScan(null);
     setRemoteChannelStatus("DISCONNECTED");
     setRemoteSessionId("");
-  }, []);
+
+    if (activeSessionToClose) {
+      await notifyScannerSessionUnlinked(activeSessionToClose);
+    }
+  }, [remoteSessionId]);
 
   const updateQuantity = (id, delta) => {
     setCart((items) =>
