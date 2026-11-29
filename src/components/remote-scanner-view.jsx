@@ -12,39 +12,50 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createScannerEmitter } from "@/lib/scanner-bridge";
 
-function playCheckoutBeep({ success = true } = {}) {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+let sharedAudioCtx = null;
 
-    const ctx = new AudioCtx();
+function getUnlockedAudioContext() {
+  if (typeof window === "undefined") return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+
+  if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === "suspended") {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+async function playCheckoutBeep({ success = true } = {}) {
+  try {
+    const ctx = getUnlockedAudioContext();
+    if (!ctx) return;
+
     if (ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
+      await ctx.resume();
     }
 
+    const now = ctx.currentTime;
     const oscillator = ctx.createOscillator();
     const gainNode = ctx.createGain();
 
-    // Sonido corto y claro tipo lector de supermercado
-    oscillator.type = "triangle";
-    oscillator.frequency.setValueAtTime(success ? 1240 : 320, ctx.currentTime);
+    // Onda cuadrada/suave de frecuencia clara tipo lector de caja
+    oscillator.type = "square";
+    oscillator.frequency.setValueAtTime(success ? 1320 : 340, now);
 
-    gainNode.gain.setValueAtTime(0.001, ctx.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.012);
-    gainNode.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+    gainNode.gain.setValueAtTime(0.001, now);
+    gainNode.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
 
     oscillator.connect(gainNode);
     gainNode.connect(ctx.destination);
 
-    oscillator.start(ctx.currentTime);
-    oscillator.stop(ctx.currentTime + 0.13);
-
-    oscillator.onended = () => {
-      ctx.close().catch(() => {});
-    };
+    oscillator.start(now);
+    oscillator.stop(now + 0.13);
   } catch {
-    // Ignora si el navegador bloquea el sonido antes de interacción
+    // Ignora si el dispositivo bloquea el audio
   }
 }
 
@@ -63,6 +74,20 @@ export function RemoteScannerView({ onExit }) {
   const [sentCount, setSentCount] = useState(0);
   const [feedback, setFeedback] = useState("");
   const emitterRef = useRef(null);
+
+  // Desbloquea el AudioContext en el primer toque del usuario en el teléfono
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const unlockAudio = () => {
+      getUnlockedAudioContext();
+    };
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("touchstart", unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("touchstart", unlockAudio);
+    };
+  }, []);
 
   useEffect(() => {
     const clean = sessionId.trim().toUpperCase();
@@ -124,12 +149,12 @@ export function RemoteScannerView({ onExit }) {
       }
       if (!emitterRef.current) return;
 
-      playCheckoutBeep({ success: true });
+      void playCheckoutBeep({ success: true });
       if (
         typeof navigator !== "undefined" &&
         typeof navigator.vibrate === "function"
       ) {
-        navigator.vibrate(55);
+        navigator.vibrate(60);
       }
 
       const ok = await emitterRef.current.sendCode(code);
@@ -210,7 +235,7 @@ export function RemoteScannerView({ onExit }) {
         type="button"
         size="lg"
         onClick={() => {
-          playCheckoutBeep({ success: true });
+          void playCheckoutBeep({ success: true });
           setScannerOpen(true);
         }}
         className="w-full gap-2"
