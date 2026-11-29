@@ -12,9 +12,11 @@ import {
   Plus,
   Printer,
   QrCode,
+  Radio,
   Search,
   Sparkles,
   Trash2,
+  Unplug,
   UserCheck,
   X,
 } from "lucide-react";
@@ -46,6 +48,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import {
+  generateSessionId,
+  isRealtimeConfigured,
+  subscribeToScannerSession,
+} from "@/lib/scanner-bridge";
 
 const DEFAULT_PAGE_SIZE = 8;
 const SPECIAL_LIMIT = 20;
@@ -538,6 +545,14 @@ export function PosView() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [remoteScannerOpen, setRemoteScannerOpen] = useState(false);
 
+  const [remoteSessionId, setRemoteSessionId] = useState(() => {
+    if (typeof window === "undefined") return generateSessionId();
+    const saved = sessionStorage.getItem("smartpos_active_remote_session");
+    return saved ? saved.trim().toUpperCase() : generateSessionId();
+  });
+  const [remoteChannelStatus, setRemoteChannelStatus] = useState("DISCONNECTED");
+  const [lastRemoteScan, setLastRemoteScan] = useState(null);
+
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("Efectivo");
   const [received, setReceived] = useState("");
@@ -774,6 +789,46 @@ export function PosView() {
     },
     [products, addToCart, showScanFeedback],
   );
+
+  useEffect(() => {
+    const cleanSession = String(remoteSessionId || "").trim().toUpperCase();
+    if (!cleanSession || !isRealtimeConfigured) {
+      setRemoteChannelStatus("DISCONNECTED");
+      return;
+    }
+
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("smartpos_active_remote_session", cleanSession);
+    }
+    setRemoteChannelStatus("CONNECTING");
+
+    const unsubscribe = subscribeToScannerSession(cleanSession, {
+      onStatusChange: (status) => setRemoteChannelStatus(status),
+      onCodeReceived: (code) => {
+        setLastRemoteScan({
+          code,
+          at: new Date().toLocaleTimeString("es-CO"),
+        });
+        handleBarcodeDetected(code);
+      },
+    });
+
+    return unsubscribe;
+  }, [remoteSessionId, handleBarcodeDetected]);
+
+  const handleRegenerateRemoteSession = useCallback(() => {
+    setLastRemoteScan(null);
+    setRemoteSessionId(generateSessionId());
+  }, []);
+
+  const handleDisconnectRemoteSession = useCallback(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("smartpos_active_remote_session");
+    }
+    setLastRemoteScan(null);
+    setRemoteChannelStatus("DISCONNECTED");
+    setRemoteSessionId("");
+  }, []);
 
   const updateQuantity = (id, delta) => {
     setCart((items) =>
@@ -1044,6 +1099,44 @@ export function PosView() {
                 <QrCode className="size-5" />
               </Button>
             </div>
+
+            {remoteSessionId && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <Radio
+                    className={`size-3.5 ${
+                      remoteChannelStatus === "SUBSCRIBED"
+                        ? "text-emerald-600"
+                        : "text-amber-500"
+                    }`}
+                  />
+                  <span>
+                    Escáner remoto:{" "}
+                    <strong className="font-mono">{remoteSessionId}</strong> ·{" "}
+                    {remoteChannelStatus === "SUBSCRIBED"
+                      ? "Vinculado y escuchando"
+                      : "Conectando..."}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setRemoteScannerOpen(true)}
+                    className="font-medium underline underline-offset-2 hover:text-primary"
+                  >
+                    Ver QR
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDisconnectRemoteSession}
+                    className="inline-flex items-center gap-1 text-destructive hover:underline"
+                  >
+                    <Unplug className="size-3" />
+                    Desvincular
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div
@@ -1398,7 +1491,11 @@ export function PosView() {
       <RemoteScannerModal
         open={remoteScannerOpen}
         onOpenChange={setRemoteScannerOpen}
-        onCodeReceived={handleBarcodeDetected}
+        sessionId={remoteSessionId}
+        channelStatus={remoteChannelStatus}
+        lastReceived={lastRemoteScan}
+        onRegenerateSession={handleRegenerateRemoteSession}
+        onDisconnectSession={handleDisconnectRemoteSession}
       />
 
       <Dialog

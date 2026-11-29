@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   AlertCircle,
@@ -9,6 +9,7 @@ import {
   Radio,
   RefreshCw,
   Smartphone,
+  Unplug,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,39 +20,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  generateSessionId,
-  getScannerUrl,
-  isRealtimeConfigured,
-  subscribeToScannerSession,
-} from "@/lib/scanner-bridge";
+import { getScannerUrl, isRealtimeConfigured } from "@/lib/scanner-bridge";
 
-export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
-  const [sessionId, setSessionId] = useState(() => generateSessionId());
-  const [channelStatus, setChannelStatus] = useState("CONNECTING");
-  const [lastReceived, setLastReceived] = useState(null);
+export function RemoteScannerModal({
+  open,
+  onOpenChange,
+  sessionId,
+  channelStatus,
+  lastReceived,
+  onRegenerateSession,
+  onDisconnectSession,
+}) {
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (!open || !isRealtimeConfigured) return;
-
-    setChannelStatus("CONNECTING");
-    const unsubscribe = subscribeToScannerSession(sessionId, {
-      onStatusChange: (status) => setChannelStatus(status),
-      onCodeReceived: (code) => {
-        setLastReceived({ code, at: new Date().toLocaleTimeString("es-CO") });
-        if (typeof onCodeReceived === "function") {
-          onCodeReceived(code);
-        }
-      },
-    });
-
-    return unsubscribe;
-  }, [open, sessionId, onCodeReceived]);
-
-  const scannerUrl = getScannerUrl(sessionId);
+  const hasSession = Boolean(String(sessionId || "").trim());
+  const scannerUrl = hasSession ? getScannerUrl(sessionId) : "";
 
   const handleCopyUrl = async () => {
+    if (!scannerUrl) return;
     try {
       await navigator.clipboard.writeText(scannerUrl);
       setCopied(true);
@@ -71,7 +57,8 @@ export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
           </DialogTitle>
           <DialogDescription>
             Escanea este código QR con tu celular para usar la cámara móvil
-            como lector inalámbrico de esta caja.
+            como lector inalámbrico de esta caja. La sesión seguirá activa al
+            cerrar esta ventana.
           </DialogDescription>
         </DialogHeader>
 
@@ -87,6 +74,20 @@ export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
               </p>
             </div>
           </div>
+        ) : !hasSession ? (
+          <div className="flex flex-col items-center gap-4 py-6 text-center">
+            <p className="text-sm text-muted-foreground">
+              La sesión del escáner remoto está desvinculada.
+            </p>
+            <Button
+              type="button"
+              onClick={onRegenerateSession}
+              className="gap-2"
+            >
+              <RefreshCw className="size-4" />
+              Generar nueva sesión QR
+            </Button>
+          </div>
         ) : (
           <div className="flex flex-col items-center gap-4 py-2">
             <div className="rounded-2xl border border-border bg-white p-4 shadow-xs">
@@ -101,10 +102,7 @@ export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => {
-                  setLastReceived(null);
-                  setSessionId(generateSessionId());
-                }}
+                onClick={onRegenerateSession}
                 title="Generar nuevo código de sesión"
               >
                 <RefreshCw className="size-4" />
@@ -134,7 +132,7 @@ export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
               />
               <span className="text-muted-foreground">
                 {channelStatus === "SUBSCRIBED"
-                  ? "Canal en vivo activo · Esperando escaneos del celular"
+                  ? "Canal en vivo activo · Sigue escuchando aunque cierres el modal"
                   : "Conectando canal en tiempo real..."}
               </span>
             </div>
@@ -154,12 +152,24 @@ export function RemoteScannerModal({ open, onOpenChange, onCodeReceived }) {
           </div>
         )}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {hasSession && (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={onDisconnectSession}
+              className="gap-1.5"
+            >
+              <Unplug className="size-4" />
+              Desvincular sesión
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="gap-1.5"
+            className="ml-auto gap-1.5"
           >
             <X className="size-4" />
             Cerrar ventana
