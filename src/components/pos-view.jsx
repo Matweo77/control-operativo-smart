@@ -545,11 +545,8 @@ export function PosView() {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [remoteScannerOpen, setRemoteScannerOpen] = useState(false);
 
-  const [remoteSessionId, setRemoteSessionId] = useState(() => {
-    if (typeof window === "undefined") return generateSessionId();
-    const saved = sessionStorage.getItem("smartpos_active_remote_session");
-    return saved ? saved.trim().toUpperCase() : generateSessionId();
-  });
+  const [remoteSessionId, setRemoteSessionId] = useState("");
+
   const [remoteChannelStatus, setRemoteChannelStatus] = useState("DISCONNECTED");
   const [lastRemoteScan, setLastRemoteScan] = useState(null);
 
@@ -792,6 +789,7 @@ export function PosView() {
 
   useEffect(() => {
     const cleanSession = String(remoteSessionId || "").trim().toUpperCase();
+    
     if (!cleanSession || !isRealtimeConfigured) {
       setRemoteChannelStatus("DISCONNECTED");
       return;
@@ -1091,7 +1089,12 @@ export function PosView() {
                 type="button"
                 variant="outline"
                 size="icon"
-                onClick={() => setRemoteScannerOpen(true)}
+                onClick={() => {
+                  if (!remoteSessionId) {
+                    setRemoteSessionId(generateSessionId());
+                  }
+                  setRemoteScannerOpen(true);
+                }}
                 title="Vincular celular por QR (PWA)"
                 aria-label="Vincular celular por QR"
                 className="h-11 w-11 shrink-0"
