@@ -12,6 +12,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createScannerEmitter } from "@/lib/scanner-bridge";
 
+function playCheckoutBeep({ success = true } = {}) {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+
+    const oscillator = ctx.createOscillator();
+    const gainNode = ctx.createGain();
+
+    // Sonido corto y claro tipo lector de supermercado
+    oscillator.type = "triangle";
+    oscillator.frequency.setValueAtTime(success ? 1240 : 320, ctx.currentTime);
+
+    gainNode.gain.setValueAtTime(0.001, ctx.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + 0.012);
+    gainNode.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.12);
+
+    oscillator.connect(gainNode);
+    gainNode.connect(ctx.destination);
+
+    oscillator.start(ctx.currentTime);
+    oscillator.stop(ctx.currentTime + 0.13);
+
+    oscillator.onended = () => {
+      ctx.close().catch(() => {});
+    };
+  } catch {
+    // Ignora si el navegador bloquea el sonido antes de interacción
+  }
+}
+
 export function RemoteScannerView({ onExit }) {
   const [sessionId, setSessionId] = useState(() => {
     if (typeof window === "undefined") return "";
@@ -21,13 +57,12 @@ export function RemoteScannerView({ onExit }) {
   });
 
   const [channelStatus, setChannelStatus] = useState("DISCONNECTED");
+  const [unlinkedByPos, setUnlinkedByPos] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(true);
   const [lastSent, setLastSent] = useState("");
   const [sentCount, setSentCount] = useState(0);
   const [feedback, setFeedback] = useState("");
   const emitterRef = useRef(null);
-
-const [unlinkedByPos, setUnlinkedByPos] = useState(false);
 
   useEffect(() => {
     const clean = sessionId.trim().toUpperCase();
@@ -57,6 +92,17 @@ const [unlinkedByPos, setUnlinkedByPos] = useState(false);
           "La caja desvinculó esta sesión. Escanea un nuevo QR para volver a enlazar.",
         );
       },
+      (payload) => {
+        const productName = String(payload?.productName || "").trim();
+        if (productName) {
+          setLastSent(productName);
+          setFeedback(
+            payload?.found === false
+              ? `${productName} (no registrado en catálogo)`
+              : `Agregado en caja: ${productName}`,
+          );
+        }
+      },
     );
     emitterRef.current = emitter;
 
@@ -77,6 +123,14 @@ const [unlinkedByPos, setUnlinkedByPos] = useState(false);
         return;
       }
       if (!emitterRef.current) return;
+
+      playCheckoutBeep({ success: true });
+      if (
+        typeof navigator !== "undefined" &&
+        typeof navigator.vibrate === "function"
+      ) {
+        navigator.vibrate(55);
+      }
 
       const ok = await emitterRef.current.sendCode(code);
       if (ok) {
@@ -155,7 +209,10 @@ const [unlinkedByPos, setUnlinkedByPos] = useState(false);
       <Button
         type="button"
         size="lg"
-        onClick={() => setScannerOpen(true)}
+        onClick={() => {
+          playCheckoutBeep({ success: true });
+          setScannerOpen(true);
+        }}
         className="w-full gap-2"
       >
         <ScanBarcode className="size-5" />
@@ -167,14 +224,15 @@ const [unlinkedByPos, setUnlinkedByPos] = useState(false);
       )}
 
       {lastSent && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-400">
-          <span className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3.5 py-2.5 text-xs text-emerald-700 dark:text-emerald-400">
+          <span className="flex min-w-0 items-center gap-2">
             <CheckCircle2 className="size-4 shrink-0" />
-            <span>
-              Último enviado: <strong className="font-mono">{lastSent}</strong>
+            <span className="truncate">
+              Último enviado:{" "}
+              <strong className="font-semibold">{lastSent}</strong>
             </span>
           </span>
-          <span className="rounded bg-emerald-600/20 px-2 py-0.5 font-mono text-[11px]">
+          <span className="shrink-0 rounded bg-emerald-600/20 px-2 py-0.5 font-mono text-[11px]">
             {sentCount} leídos
           </span>
         </div>

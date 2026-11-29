@@ -562,6 +562,7 @@ export function PosView() {
   const [showReceiptView, setShowReceiptView] = useState(false);
 
   const inputRef = useRef(null);
+  const sendFeedbackRef = useRef(null);
 
   const loadPosData = useCallback(async ({ showSpinner = true } = {}) => {
     const baseUrl = getApiBaseUrl();
@@ -753,9 +754,10 @@ export function PosView() {
   );
 
   const handleBarcodeDetected = useCallback(
-    (rawCode) => {
-      const normalizedCode = String(rawCode || "").trim().toLowerCase();
-      if (!normalizedCode) return;
+    (rawCode, { fromRemote = false } = {}) => {
+      const cleanRaw = String(rawCode || "").trim();
+      const normalizedCode = cleanRaw.toLowerCase();
+      if (!normalizedCode) return null;
 
       const matchedProduct = products.find((p) => {
         const skuMatch =
@@ -766,13 +768,19 @@ export function PosView() {
       });
 
       if (!matchedProduct) {
-        const cleanRaw = String(rawCode || "").trim();
         setQuery(cleanRaw);
         showScanFeedback(
           "error",
           `No hay producto con código/SKU "${cleanRaw}" en el catálogo.`,
         );
-        return;
+        if (fromRemote && typeof sendFeedbackRef.current === "function") {
+          void sendFeedbackRef.current({
+            code: cleanRaw,
+            productName: `Código ${cleanRaw}`,
+            found: false,
+          });
+        }
+        return null;
       }
 
       const added = addToCart(matchedProduct);
@@ -784,6 +792,14 @@ export function PosView() {
           `Escaneado y agregado al ticket: ${matchedProduct.name} (${codeLabel}).`,
         );
       }
+      if (fromRemote && typeof sendFeedbackRef.current === "function") {
+        void sendFeedbackRef.current({
+          code: cleanRaw,
+          productName: matchedProduct.name,
+          found: true,
+        });
+      }
+      return matchedProduct;
     },
     [products, addToCart, showScanFeedback],
   );
@@ -793,6 +809,7 @@ export function PosView() {
 
     if (!cleanSession || !isRealtimeConfigured) {
       setRemoteChannelStatus("DISCONNECTED");
+      sendFeedbackRef.current = null;
       return;
     }
 
@@ -801,18 +818,27 @@ export function PosView() {
     }
     setRemoteChannelStatus("CONNECTING");
 
-    const unsubscribe = subscribeToScannerSession(cleanSession, {
+    const sessionBridge = subscribeToScannerSession(cleanSession, {
       onStatusChange: (status) => setRemoteChannelStatus(status),
       onCodeReceived: (code) => {
+        const matchedProduct = handleBarcodeDetected(code, {
+          fromRemote: true,
+        });
         setLastRemoteScan({
           code,
+          productName: matchedProduct ? matchedProduct.name : `Código ${code}`,
+          found: Boolean(matchedProduct),
           at: new Date().toLocaleTimeString("es-CO"),
         });
-        handleBarcodeDetected(code);
       },
     });
 
-    return unsubscribe;
+    sendFeedbackRef.current = sessionBridge.sendFeedback;
+
+    return () => {
+      sendFeedbackRef.current = null;
+      sessionBridge.unsubscribe();
+    };
   }, [remoteSessionId, handleBarcodeDetected]);
 
   useEffect(() => {

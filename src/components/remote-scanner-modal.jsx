@@ -47,6 +47,10 @@ export function RemoteScannerModal({
     }
   };
 
+  const displayLabel = lastReceived
+    ? lastReceived.productName || lastReceived.code
+    : "";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -138,13 +142,15 @@ export function RemoteScannerModal({
             </div>
 
             {lastReceived && (
-              <div className="flex w-full items-center justify-between rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
-                <span className="flex items-center gap-1.5">
-                  <Smartphone className="size-4" />
-                  Último recibido:{" "}
-                  <strong className="font-mono">{lastReceived.code}</strong>
+              <div className="flex w-full items-center justify-between gap-2 rounded-lg border border-emerald-600/30 bg-emerald-600/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Smartphone className="size-4 shrink-0" />
+                  <span className="truncate">
+                    Último recibido:{" "}
+                    <strong className="font-semibold">{displayLabel}</strong>
+                  </span>
                 </span>
-                <span className="font-mono text-[11px] opacity-80">
+                <span className="shrink-0 font-mono text-[11px] opacity-80">
                   {lastReceived.at}
                 </span>
               </div>

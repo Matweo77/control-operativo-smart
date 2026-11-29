@@ -48,15 +48,22 @@ export function getScannerUrl(sessionId) {
 }
 
 /**
- * Suscribe la caja del portátil a los códigos enviados desde el celular.
+ * Suscribe la caja del portátil a los códigos enviados desde el celular
+ * y expone sendFeedback para devolver el nombre del producto a la PWA.
  */
 export function subscribeToScannerSession(
   sessionId,
   { onCodeReceived, onStatusChange } = {},
 ) {
   const cleanSession = String(sessionId || "").trim().toUpperCase();
-  if (!supabase || !cleanSession) return () => {};
+  if (!supabase || !cleanSession) {
+    return {
+      unsubscribe: () => {},
+      sendFeedback: async () => false,
+    };
+  }
 
+  let isSubscribed = false;
   const channel = supabase.channel(`smartpos-scan-${cleanSession}`, {
     config: { broadcast: { ack: true } },
   });
@@ -69,13 +76,29 @@ export function subscribeToScannerSession(
       }
     })
     .subscribe((status) => {
+      isSubscribed = status === "SUBSCRIBED";
       if (typeof onStatusChange === "function") {
         onStatusChange(status);
       }
     });
 
-  return () => {
-    supabase.removeChannel(channel);
+  return {
+    unsubscribe: () => {
+      isSubscribed = false;
+      supabase.removeChannel(channel);
+    },
+    sendFeedback: async (feedbackPayload) => {
+      if (!isSubscribed) return false;
+      const res = await channel.send({
+        type: "broadcast",
+        event: "scan_feedback",
+        payload: {
+          ...feedbackPayload,
+          sentAt: Date.now(),
+        },
+      });
+      return res === "ok";
+    },
   };
 }
 
@@ -127,6 +150,7 @@ export function createScannerEmitter(
   sessionId,
   onStatusChange,
   onSessionUnlinked,
+  onScanFeedback,
 ) {
   const cleanSession = String(sessionId || "").trim().toUpperCase();
   if (!supabase || !cleanSession) {
@@ -144,6 +168,12 @@ export function createScannerEmitter(
   channel.on("broadcast", { event: "session_unlinked" }, (message) => {
     if (typeof onSessionUnlinked === "function") {
       onSessionUnlinked(message?.payload);
+    }
+  });
+
+  channel.on("broadcast", { event: "scan_feedback" }, (message) => {
+    if (typeof onScanFeedback === "function") {
+      onScanFeedback(message?.payload);
     }
   });
 
