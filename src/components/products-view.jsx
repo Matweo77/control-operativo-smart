@@ -56,7 +56,7 @@ import {
 import { ProductFormSheet } from "@/components/product-form-sheet";
 import { useProductsCrud } from "../../hook/useProductsCrud";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 10;
 
 const money = (value) => `$${Number(value || 0).toFixed(2)}`;
 

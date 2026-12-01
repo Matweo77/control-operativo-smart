@@ -13,13 +13,12 @@ import {
   Bell,
   Boxes,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   LayoutDashboard,
   LogOut,
   Menu,
   Package,
+  PanelLeft,
   Search,
   Settings,
   ShoppingCart,
@@ -59,6 +58,12 @@ import { SettingsView } from "../components/setting-view";
 import { CustomersView } from "@/components/customers-view";
 import { ProductsView } from "@/components/products-view";
 import { PwaRegistrar } from "../components/pwa-registrar";
+import { SidebarPlanCard } from "@/components/sidebar-plan-card";
+
+const SIDEBAR_EXPANDED_WIDTH = "w-56";
+const SIDEBAR_COLLAPSED_WIDTH = "w-20";
+const CONTENT_EXPANDED_PL = "md:pl-56";
+const CONTENT_COLLAPSED_PL = "md:pl-20";
 
 const API_BASE = (
   (typeof import.meta !== "undefined" &&
@@ -188,37 +193,51 @@ export function DashboardShell({ initialActive = "Dashboard" }) {
     <div className="min-h-screen bg-background text-foreground">
       <PwaRegistrar />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-sidebar transition-all duration-200 ${collapsed ? "w-20" : "w-64"} ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-sidebar transition-all duration-200 ${collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH} ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
       >
-        
-        <div className="flex h-20 items-center justify-between border-b border-border px-5">
-          <div
-            className={`flex items-center gap-3 overflow-hidden ${collapsed ? "justify-center" : ""}`}
-          >
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Store />
-            </div>
-            {!collapsed && (
-              <div className="whitespace-nowrap">
-                <p className="text-sm font-semibold tracking-tight">
+        <div
+          className={`flex h-20 items-center border-b border-border ${
+            collapsed ? "justify-center px-2" : "justify-between gap-2 px-4"
+          }`}
+        >
+          {!collapsed && (
+            <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                <Store className="size-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold tracking-tight">
                   Smart POS
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="truncate text-xs text-muted-foreground">
                   Control operativo
                 </p>
               </div>
-            )}
+            </div>
+          )}
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label={collapsed ? "Expandir menú" : "Contraer menú"}
+              title={collapsed ? "Expandir menú" : "Contraer menú"}
+              onClick={() => setCollapsed((prev) => !prev)}
+              className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground md:flex"
+            >
+              <PanelLeft className="size-4" />
+            </button>
+            <button
+              type="button"
+              aria-label="Cerrar menú"
+              className="flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground md:hidden"
+              onClick={() => setMobileOpen(false)}
+            >
+              <X className="size-4" />
+            </button>
           </div>
-          <button
-            aria-label="Cerrar menú"
-            className="md:hidden"
-            onClick={() => setMobileOpen(false)}
-          >
-            <X />
-          </button>
         </div>
 
-        <nav className="flex-1 p-3" aria-label="Navegación principal">
+        <nav className="p-3" aria-label="Navegación principal">
           <p
             className={`${collapsed ? "sr-only" : ""} mb-3 px-3 pt-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground`}
           >
@@ -235,43 +254,40 @@ export function DashboardShell({ initialActive = "Dashboard" }) {
               aria-current={active === label ? "page" : undefined}
               title={collapsed ? label : undefined}
             >
-              <Icon />
+              <Icon className="size-5 shrink-0" />
               {!collapsed && label}
             </button>
           ))}
         </nav>
 
+        <SidebarPlanCard
+          collapsed={collapsed}
+          planName="Plan Pro"
+          planBadge="14 días prueba"
+          usageLabel={`${selectedBranch} · Activo`}
+          onUpgradeClick={() => {
+            setActive("Configuración");
+            setMobileOpen(false);
+          }}
+        />
+
         <div className="border-t border-border p-3">
           <button
             onClick={() => setLoggedOut(true)}
-            className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground ${collapsed ? "justify-center" : ""}`}
+            className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-sm text-red-600 hover:bg-accent hover:text-red-700 ${collapsed ? "justify-center" : ""}`}
             title={collapsed ? "Cerrar sesión" : undefined}
           >
-            <LogOut />
+            <LogOut className="size-4 shrink-0 truncate" />
             {!collapsed && "Cerrar sesión"}
-          </button>
-          <button
-            aria-label={collapsed ? "Expandir menú" : "Contraer menú"}
-            onClick={() => setCollapsed(!collapsed)}
-            className="mt-2 hidden w-full items-center justify-center rounded-md border border-border py-2 text-muted-foreground hover:bg-accent md:flex"
-          >
-            {collapsed ? (
-              <ChevronRight />
-            ) : (
-              <>
-                <ChevronLeft />
-                <span className="ml-2 text-xs">Contraer menú</span>
-              </>
-            )}
           </button>
         </div>
       </aside>
 
       <div
-        className={`transition-all duration-200 ${collapsed ? "md:pl-20" : "md:pl-64"}`}
+        className={`transition-all duration-200 ${collapsed ? CONTENT_COLLAPSED_PL : CONTENT_EXPANDED_PL}`}
       >
-        <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 flex h-20 items-center justify-between gap-4 border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
+          <div className="flex shrink-0 items-center gap-3">
             <button
               aria-label="Abrir menú"
               className="md:hidden"
@@ -279,8 +295,14 @@ export function DashboardShell({ initialActive = "Dashboard" }) {
             >
               <Menu />
             </button>
-            <div className="relative hidden w-72 sm:block">
-              <Search className="absolute left-3 top-2.5 text-muted-foreground" />
+            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+              {currentDate}
+            </p>
+          </div>
+
+          <div className="hidden flex-1 justify-center sm:flex">
+            <div className="relative w-full max-w-md">
+              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <input
                 aria-label="Buscar"
                 placeholder="Buscar en Smart POS"
@@ -290,9 +312,9 @@ export function DashboardShell({ initialActive = "Dashboard" }) {
                 ⌘ K
               </kbd>
             </div>
-            <p className="text-sm font-medium sm:hidden">{active}</p>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex shrink-0 items-center gap-2">
             <div className="relative">
               <button
                 aria-label="Seleccionar sucursal"
@@ -390,14 +412,6 @@ export function DashboardShell({ initialActive = "Dashboard" }) {
         </header>
 
         <main className="mx-auto max-w-[1400px] p-4 md:p-8">
-          <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                {currentDate}
-              </p>
-            </div>
-          </div>
-
           {active === "Dashboard" ? (
             <DashboardContent
               onNavigate={setActive}
@@ -627,7 +641,9 @@ function DashboardContent({ onNavigate, onAlertsChange }) {
                   tickLine={false}
                   axisLine={false}
                   tickFormatter={(value) =>
-                    value >= 1000 ? `$${(value / 1000).toFixed(1).replace(/\.0$/, "")}k` : `$${value}`
+                    value >= 1000
+                      ? `$${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
+                      : `$${value}`
                   }
                 />
                 <Tooltip

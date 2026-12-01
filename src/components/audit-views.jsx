@@ -330,24 +330,24 @@ export function MovementsView() {
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
+<Button
             type="button"
             variant="outline"
-            className="bg-red-300 text-accent-foreground hover:bg-red-400"
+            className="border-red-500/30 bg-red-500/10 text-red-700 hover:bg-red-500/15 hover:text-red-800 dark:text-red-400"
             disabled={rows.length === 0}
             onClick={handleExportPdf}
           >
-            <FileText data-icon="inline-start" />
+            <FileText data-icon="inline-start" className="size-4" />
             Exportar PDF
           </Button>
           <Button
             type="button"
             variant="outline"
-            className="bg-green-300 text-accent-foreground hover:bg-green-400"
+            className="border-emerald-600/30 bg-emerald-600/10 text-emerald-700 hover:bg-emerald-600/15 hover:text-emerald-800 dark:text-emerald-400"
             disabled={rows.length === 0}
             onClick={handleExportExcel}
           >
-            <FileSpreadsheet data-icon="inline-start" />
+            <FileSpreadsheet data-icon="inline-start" className="size-4" />
             Exportar Excel
           </Button>
         </div>
